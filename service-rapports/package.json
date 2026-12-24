@@ -1,0 +1,7 @@
+{
+  "name": "service-rapports",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "dependencies": { "@azure/functions": "4.17.1", "@azure/data-tables": "13.3.2" }
+}
