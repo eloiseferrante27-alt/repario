@@ -1,0 +1,55 @@
+name: Tests et déploiement
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # connexion à Azure par OIDC, sans mot de passe
+  contents: read
+
+concurrency: deploiement
+
+jobs:
+  deployer:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false   # chaque service est déployé indépendamment
+      matrix:
+        include:
+          - { dossier: passerelle, app: repario-eloise }
+          - { dossier: service-utilisateurs, app: repario-eloise-utilisateurs }
+          - { dossier: service-interventions, app: repario-eloise-interventions }
+          - { dossier: service-rapports, app: repario-eloise-rapports }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer et vérifier
+        working-directory: ${{ matrix.dossier }}
+        run: npm install --omit=dev && node --check index.js && npm audit --omit=dev --audit-level=high
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - if: matrix.dossier != 'service-rapports'
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ matrix.app }}
+          package: ${{ matrix.dossier }}
+      - if: matrix.dossier == 'service-rapports'
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ matrix.app }}
+          package: ${{ matrix.dossier }}
+
+  tester:
+    needs: deployer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scénario complet sur l'application en ligne
+        run: sleep 60 && node tests/scenario.js https://repario-eloise.azurewebsites.net
