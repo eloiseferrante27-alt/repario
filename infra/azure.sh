@@ -44,7 +44,7 @@ az webapp config appsettings set -n $N-utilisateurs -g $RG -o none --settings BD
 az webapp config appsettings set -n $N-interventions -g $RG -o none --settings BDD_HOTE=10.0.1.4 BDD_UTILISATEUR=svc_interventions BDD_MOT_DE_PASSE=$MDP_I SECRET_JETON=$JETON STOCKAGE="$CNX"
 
 echo "5. Alerte et identité de déploiement GitHub"
-az monitor metrics alert create -n alerte-erreurs -g $RG --scopes "$(az webapp show -n $N -g $RG --query id -o tsv)" --condition "total Http5xx > 5" --window-size 5m --evaluation-frequency 5m --description "Plus de 5 erreurs serveur en 5 minutes" -o none
+az monitor metrics alert create -n alerte-erreurs -g $RG --scopes "$(az webapp show -n $N -g $RG --query id -o tsv)" --condition "total Http5xx > 5 with skipmetricvalidation" --window-size 5m --evaluation-frequency 5m --description "Plus de 5 erreurs serveur en 5 minutes" -o none
 az identity create -n id-github-repario -g $RG -l $REGION -o none
 az identity federated-credential create -n github-main --identity-name id-github-repario -g $RG --issuer https://token.actions.githubusercontent.com --subject "$DEPOT" --audiences api://AzureADTokenExchange -o none
 sleep 20
