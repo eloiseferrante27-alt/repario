@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Répario</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: #f4f6f5; color: #17322b; }
+  header { background: #17453a; color: #fff; padding: .8rem 1.5rem; display: flex; justify-content: space-between; align-items: center; }
+  main { max-width: 60rem; margin: 1.5rem auto; padding: 0 1rem; }
+  section { background: #fff; border-radius: 8px; padding: 1.2rem 1.5rem; margin-bottom: 1.2rem; }
+  h1 { font-size: 1.4rem; margin: 0; } h2 { font-size: 1.1rem; margin: 0 0 .8rem; }
+  input, button, select { font: inherit; padding: .5rem .7rem; border: 1px solid #7a8f88; border-radius: 6px; margin: .2rem; }
+  button { background: #1b6b57; border-color: #1b6b57; color: #fff; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: .5rem; border-bottom: 1px solid #dde5e2; }
+  dl { display: flex; flex-wrap: wrap; gap: 2rem; margin: 0; } dt { color: #4b625b; } dd { margin: 0; font-size: 1.7rem; font-weight: 600; }
+  #message { color: #a32a14; min-height: 1.5rem; } [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><h1>Répario</h1><div id="qui"></div></header>
+<main>
+<p id="message" role="alert"></p>
+<div id="accueil">
+  <section><h2>Essayer la démonstration</h2>
+    <button data-demo="employe">Employée</button><button data-demo="technicien">Technicien</button><button data-demo="responsable">Responsable</button></section>
+  <section><h2>Se connecter</h2><form id="connexion">
+    <input name="email" type="email" placeholder="E-mail" aria-label="E-mail" required>
+    <input name="motDePasse" type="password" placeholder="Mot de passe" aria-label="Mot de passe" required><button>Se connecter</button></form></section>
+  <section><h2>Créer mon entreprise</h2><form id="inscription">
+    <input name="entreprise" placeholder="Entreprise" aria-label="Entreprise" required><input name="nom" placeholder="Votre nom" aria-label="Votre nom" required>
+    <input name="email" type="email" placeholder="E-mail" aria-label="E-mail" required>
+    <input name="motDePasse" type="password" minlength="10" placeholder="Mot de passe (10 caractères)" aria-label="Mot de passe" required><button>Créer</button></form></section>
+</div>
+<div id="application" hidden>
+  <section><h2>Tableau de bord</h2><dl id="bord"></dl></section>
+  <section><h2>Signaler une panne</h2><form id="panne">
+    <input name="titre" placeholder="Problème" aria-label="Problème" maxlength="120" required><input name="lieu" placeholder="Lieu" aria-label="Lieu" maxlength="120" required>
+    <label><input name="urgente" type="checkbox"> Urgent</label><button>Signaler</button></form></section>
+  <section><h2>Interventions</h2><table><thead><tr><th>N°</th><th>Problème</th><th>Lieu</th><th>Statut</th><th>Technicien</th><th></th></tr></thead><tbody id="liste"></tbody></table></section>
+  <section><h2>Rapports automatiques</h2><ul id="rapports"></ul></section>
+  <section id="equipe" hidden><h2>Utilisateurs</h2><ul id="comptes"></ul><form id="compte">
+    <input name="nom" placeholder="Nom" aria-label="Nom" required><input name="email" type="email" placeholder="E-mail" aria-label="E-mail" required>
+    <input name="motDePasse" type="password" minlength="10" placeholder="Mot de passe provisoire" aria-label="Mot de passe provisoire" required>
+    <select name="role" aria-label="Rôle"><option value="employe">Employé</option><option value="technicien">Technicien</option><option value="responsable">Responsable</option></select><button>Ajouter</button></form></section>
+</div>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const STATUTS = { ouverte: 'Ouverte', en_cours: 'En cours', cloturee: 'Clôturée' };
+let jeton = sessionStorage.getItem('jeton');
+async function api(chemin, corps) {
+  const r = await fetch('/api/' + chemin, { method: corps ? 'POST' : 'GET', body: corps && JSON.stringify(corps),
+    headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + jeton } });
+  const d = await r.json();
+  if (r.status === 401 && jeton) quitter();
+  if (!r.ok) throw new Error(d.erreur);
+  return d;
+}
+const el = (nom, texte) => Object.assign(document.createElement(nom), { textContent: texte ?? '' });
+const essayer = async (f) => { $('#message').textContent = ''; try { await f(); } catch (e) { $('#message').textContent = e.message; } };
+function quitter() { jeton = null; sessionStorage.clear(); $('#accueil').hidden = false; $('#application').hidden = true; $('#qui').replaceChildren(); }
+function entrer(d) { jeton = d.jeton; sessionStorage.setItem('jeton', jeton); return afficher(); }
+async function afficher() {
+  const u = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(jeton.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
+  const sortir = el('button', 'Quitter'); sortir.onclick = quitter;
+  $('#qui').replaceChildren(u.nom + ' (' + u.role + ') ', sortir);
+  $('#accueil').hidden = true; $('#application').hidden = false; $('#equipe').hidden = u.role !== 'responsable';
+  const [bord, liste, comptes] = await Promise.all([api('interventions/tableau-de-bord'), api('interventions/interventions'), api('utilisateurs/comptes')]);
+  $('#bord').replaceChildren(...[['Ouvertes', bord.ouvertes], ['En cours', bord.en_cours], ['Clôturées', bord.cloturees], ['Urgentes', bord.urgentes],
+    ['Délai moyen', bord.delai_minutes === null ? '–' : bord.delai_minutes + ' min']].map(([t, v]) => { const d = el('div'); d.append(el('dt', t), el('dd', v)); return d; }));
+  $('#liste').replaceChildren(...liste.map((i) => {
+    const l = el('tr'), action = el('td');
+    if (u.role !== 'employe' && i.statut !== 'cloturee') {
+      const b = el('button', i.statut === 'ouverte' ? 'Prendre en charge' : 'Clôturer');
+      b.onclick = () => essayer(async () => { await api('interventions/avancer', { id: i.id }); await afficher(); setTimeout(() => jeton && essayer(rapports), 6000); });
+      action.append(b);
+    }
+    l.append(el('td', i.id), el('td', (i.urgente ? 'URGENT · ' : '') + i.titre), el('td', i.lieu), el('td', STATUTS[i.statut]), el('td', i.technicien), action);
+    return l;
+  }));
+  $('#comptes').replaceChildren(...comptes.map((c) => el('li', c.nom + ' · ' + c.role)));
+  await rapports();
+}
+async function rapports() {
+  const r = await api('rapports/rapports');
+  $('#rapports').replaceChildren(...(r.length ? r.map((x) => el('li', x.resume)) : [el('li', 'Aucun rapport pour le moment')]));
+}
+const formulaire = (id, f) => { $(id).onsubmit = (e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); essayer(async () => { await f(d); e.target.reset(); }); }; };
+formulaire('#connexion', async (d) => entrer(await api('utilisateurs/connexion', d)));
+formulaire('#inscription', async (d) => entrer(await api('utilisateurs/inscription', d)));
+formulaire('#panne', async (d) => { await api('interventions/interventions', { ...d, urgente: d.urgente === 'on' }); await afficher(); });
+formulaire('#compte', async (d) => { await api('utilisateurs/comptes', d); await afficher(); });
+document.querySelectorAll('[data-demo]').forEach((b) => { b.onclick = () => essayer(async () => entrer(await api('utilisateurs/demo', { role: b.dataset.demo }))); });
+if (jeton) essayer(afficher);
+</script>
+</body>
+</html>
