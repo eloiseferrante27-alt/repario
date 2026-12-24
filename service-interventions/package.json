@@ -1,0 +1,8 @@
+{
+  "name": "service-interventions",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": { "start": "node index.js" },
+  "dependencies": { "mysql2": "3.27.0", "@azure/storage-queue": "12.32.0" }
+}
